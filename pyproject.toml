@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chgksuite-xlsx-answer-exporter"
+dynamic = ["version"]
+authors = [
+    {name = "Alexander Pecheny", email = "ap@pecheny.me"}
+]
+description = "Export CHGK 4s answers and acceptable answers to XLSX"
+readme = "README.md"
+requires-python = ">=3.9"
+license = "MIT"
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Operating System :: OS Independent",
+]
+dependencies = [
+    "chgksuite",
+    "openpyxl",
+]
+
+[project.scripts]
+chgksuite-xlsx-answer-exporter = "chgksuite_xlsx_answer_exporter.__main__:main"
+
+[tool.setuptools.dynamic]
+version = {attr = "chgksuite_xlsx_answer_exporter.version.__version__"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

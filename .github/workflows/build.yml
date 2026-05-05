@@ -1,0 +1,128 @@
+name: Build Windows Executable
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag to build and release. Leave empty for build-only."
+        required: false
+        default: ""
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Checkout pyapp
+        uses: actions/checkout@v4
+        with:
+          repository: ofek/pyapp
+          path: pyapp
+          ref: v0.29.0
+
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: x86_64-pc-windows-msvc
+
+      - name: Create build directory
+        shell: bash
+        run: mkdir -p artifacts
+
+      - name: Generate Windows icon
+        shell: bash
+        run: magick icon.png -define icon:auto-resize=256,48,32,16 icon.ico
+
+      - name: Download rcedit
+        shell: bash
+        run: curl -L -o rcedit.exe https://github.com/electron/rcedit/releases/download/v2.0.0/rcedit-x64.exe
+
+      - name: Setup build configuration
+        id: config
+        shell: bash
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          IS_RELEASE="false"
+          if [[ "${{ github.ref }}" == refs/tags/* ]] || [[ -n "${{ inputs.tag }}" ]]; then
+            IS_RELEASE="true"
+          fi
+
+          if [[ "$TAG" =~ ^v ]]; then
+            VERSION="${TAG:1}"
+          else
+            VERSION="$TAG"
+          fi
+          if [ -z "$VERSION" ] || [[ ! "$VERSION" =~ ^[0-9] ]]; then
+            VERSION=$(grep -oP '__version__\s*=\s*"\K[^"]+' src/chgksuite_xlsx_answer_exporter/version.py)
+          fi
+
+          if [ "$IS_RELEASE" = "true" ]; then
+            REF="$TAG"
+          else
+            REF="${{ github.sha }}"
+          fi
+
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "is_release=$IS_RELEASE" >> "$GITHUB_OUTPUT"
+          echo "ref=$REF" >> "$GITHUB_OUTPUT"
+
+      - name: Create requirements file
+        shell: bash
+        run: |
+          echo "chgksuite-xlsx-answer-exporter @ https://github.com/${{ github.repository }}/archive/${{ steps.config.outputs.ref }}.zip" > pyapp/requirements.txt
+          cat pyapp/requirements.txt
+
+      - name: Build Tk GUI
+        shell: bash
+        working-directory: pyapp
+        run: |
+          export PYAPP_PROJECT_NAME="chgksuite-xlsx-answer-exporter"
+          export PYAPP_PROJECT_VERSION="${{ steps.config.outputs.version }}"
+          export PYAPP_PROJECT_DEPENDENCY_FILE="$(pwd)/requirements.txt"
+          export PYAPP_EXEC_SPEC="chgksuite_xlsx_answer_exporter.gui:main"
+          export PYAPP_PYTHON_VERSION="3.12"
+          export PYAPP_IS_GUI="1"
+          export PYAPP_UV_ENABLED="1"
+          export PYAPP_PASS_LOCATION="1"
+          export PYAPP_EXPOSE_PYTHON="1"
+
+          cargo build --release --target x86_64-pc-windows-msvc
+
+          cp target/x86_64-pc-windows-msvc/release/pyapp.exe ../artifacts/chgksuite-xlsx-answer-exporter-windows-x64.exe
+          ../rcedit.exe ../artifacts/chgksuite-xlsx-answer-exporter-windows-x64.exe --set-icon ../icon.ico
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: chgksuite-xlsx-answer-exporter-windows-x64
+          path: artifacts/*
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/') || inputs.tag != ''
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download artifact
+        uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+          merge-multiple: true
+
+      - name: Create Release
+        uses: softprops/action-gh-release@v1
+        with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
+          files: artifacts/*
+          generate_release_notes: true
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
