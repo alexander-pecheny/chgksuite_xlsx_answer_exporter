@@ -16,6 +16,7 @@ STRESS_MARKS = ("\u0301", "\u0300", "\u0341")
 TEXT_FONT = Font(name="Calibri", size=12, color="FF000000")
 NUMBER_FONT = Font(name="Calibri", size=11, color="FF000000")
 CELL_ALIGNMENT = Alignment(horizontal="general", vertical="bottom", wrap_text=False)
+LIST_ITEM_TRAILING_PUNCTUATION = ".;"
 
 
 def stringify_field(value: Any) -> Optional[str]:
@@ -36,12 +37,49 @@ def stringify_field(value: Any) -> Optional[str]:
     return str(value)
 
 
-def normalize_answer(value: Any) -> Optional[str]:
+def remove_stress_marks(text: str) -> str:
+    for mark in STRESS_MARKS:
+        text = text.replace(mark, "")
+    return text
+
+
+def normalize_list_item(value: Any) -> Optional[str]:
     text = stringify_field(value)
     if text is None:
         return None
-    for mark in STRESS_MARKS:
-        text = text.replace(mark, "")
+    text = remove_stress_marks(text)
+    return text.rstrip(LIST_ITEM_TRAILING_PUNCTUATION)
+
+
+def normalize_answer_list(value: list[Any]) -> str:
+    preamble = None
+    items = value
+    if len(value) == 2 and isinstance(value[0], str) and isinstance(value[1], list):
+        preamble = normalize_list_item(value[0])
+        items = value[1]
+
+    normalized_items = [
+        item for item in (normalize_list_item(item) for item in items) if item
+    ]
+    numbered_items = ", ".join(
+        f"{index}) {item}" for index, item in enumerate(normalized_items, start=1)
+    )
+
+    if preamble and numbered_items:
+        return f"{preamble} {numbered_items}"
+    if preamble:
+        return preamble
+    return numbered_items
+
+
+def normalize_answer(value: Any) -> Optional[str]:
+    if isinstance(value, list):
+        return normalize_answer_list(value)
+
+    text = stringify_field(value)
+    if text is None:
+        return None
+    text = remove_stress_marks(text)
     return text.rstrip(".")
 
 
@@ -110,4 +148,3 @@ def export_answers(input_path: Path, output_path: Optional[Path] = None) -> Path
     wb = create_workbook(input_path)
     wb.save(output_path)
     return output_path
-
