@@ -9,8 +9,9 @@ The output workbook follows the format of the reference `ответы.xlsx`:
 - data on `Лист1`, starting from row 2;
 - columns: question number, answer, acceptable answer.
 
-Answer processing is intentionally minimal: remove Unicode stress marks and
-strip trailing periods with `.rstrip(".")`.
+Answer processing is intentionally minimal: remove Unicode stress marks, strip
+trailing periods with `.rstrip(".")`, and format list answers from duplets and
+blitzes as `1) first, 2) second`.
 
 ## CLI
 
@@ -24,4 +25,3 @@ python -m chgksuite_xlsx_answer_exporter input.4s output.xlsx
 ```bash
 python -m chgksuite_xlsx_answer_exporter.gui
 ```
-
